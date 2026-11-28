@@ -56,8 +56,11 @@ ADD_TIMECONTROL=true    # luci-app-timecontrol（mayipashu fork，已修 ACL+配
                         #   构建期顺带修好上游 ACL 与匿名配置节问题
 ADD_RTP2HTTPD_FORK=true # rtp2httpd：用本人仓库 mayipashu/rtp2httpd 源码编译，
                         #   替换 feeds 官方 3.16.0（详见 packages/rtp2httpd/）
-                        #   同时替换 luci-app-rtp2httpd（packages/luci-app-rtp2httpd/），
+                        #   同时装 mayipashu/luci-app-rtp2httpd（按 tag 固定），
                         #   默认开启 --proxy-logo（台标走 /http/ 代理，播放页不空图标）
+LUCI_RTP2HTTPD_TAG=v3.17.2-1
+                        # luci-app-rtp2httpd 的固定 tag（mayipashu/luci-app-rtp2httpd）
+                        # 新版发 tag 后改这一行即可，构建可复现
 ADD_KODEXPLORER=true    # luci-app-kodexplorer（可道云）：nginx + php8 在线文件管理，
                         #   源码固化在 packages/luci-app-kodexplorer/
                         #   （来自 kiddin9/op-packages，含 Kwrt kodbox.patch 修正）
@@ -680,18 +683,21 @@ if [ "$ADD_RTP2HTTPD_FORK" = "true" ]; then
     echo "::warning::未找到 $WS_DIR/packages/rtp2httpd，rtp2httpd 仍用 feeds 官方源码"
   fi
 
-  # LuCI 应用同样用仓库内那份：高级页多了「代理频道台标」开关且默认开启。
-  # 不拷这份的话，feeds/luci 的版本不会写 proxy_logo，init 只能靠自己的默认值
-  # 兜底——界面里看不到、也关不掉。
-  if [ -f "$WS_DIR/packages/luci-app-rtp2httpd/Makefile" ]; then
+  # LuCI 应用来自独立仓库 mayipashu/luci-app-rtp2httpd（按 tag 固定）：
+  # 高级页多了「代理频道台标」开关且默认开启。不装这份的话 feeds/luci 的版本
+  # 不会写 proxy_logo，init 只能靠自己的默认值兜底——界面里看不见、也关不掉。
+  LC_TMP="$(mktemp -d)/rtp2httpd-luci"
+  if clone https://github.com/mayipashu/luci-app-rtp2httpd "$LC_TMP" "$LUCI_RTP2HTTPD_TAG" \
+     && [ -f "$LC_TMP/luci-app-rtp2httpd/Makefile" ]; then
     rm -rf feeds/luci/applications/luci-app-rtp2httpd package/feeds/luci/luci-app-rtp2httpd 2>/dev/null
     rm -rf "$PKG_DIR/luci-app-rtp2httpd"
-    cp -a "$WS_DIR/packages/luci-app-rtp2httpd" "$PKG_DIR/luci-app-rtp2httpd"
-    echo "✅ 已替换 luci-app-rtp2httpd：仓库内固化版（新增 proxy_logo 开关，默认开）"
+    cp -a "$LC_TMP/luci-app-rtp2httpd" "$PKG_DIR/luci-app-rtp2httpd"
+    echo "✅ 已替换 luci-app-rtp2httpd：mayipashu/luci-app-rtp2httpd @ $LUCI_RTP2HTTPD_TAG（proxy_logo 默认开）"
   else
-    echo "::warning::未找到 $WS_DIR/packages/luci-app-rtp2httpd，LuCI 仍用 feeds 官方版本"
-    echo "::warning::feeds 版没有 proxy_logo 选项，界面里无法开关，只能靠 init 默认值"
+    echo "::warning::luci-app-rtp2httpd 拉取失败，回退到 feeds/luci 版本"
+    echo "::warning::feeds 版没有 proxy_logo 选项，界面里关不掉，只能靠 init 默认值"
   fi
+  rm -rf "$LC_TMP"
 fi
 
 # --- kodexplorer（可道云，仓库内固化源码）---
