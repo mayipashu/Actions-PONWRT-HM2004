@@ -2,7 +2,7 @@
 # rtp2httpd —— 用本人仓库（mayipashu/rtp2httpd）的源码编译
 #
 # 与 feeds/packages/net/rtp2httpd（官方 3.16.0）的区别只有「源码地址」：
-#   - 源码：https://github.com/mayipashu/rtp2httpd @ 687c125（v3.17.2 + proxy-logo 默认开）
+#   - 源码：https://github.com/mayipashu/rtp2httpd @ 687c125c29ba（v3.17.2 + proxy-logo 默认开）
 #     该 commit 已把定制播放器 Web UI 重新生成进 src/embedded_web_data.h，
 #     因此编译阶段不需要 node / pnpm，直接 gcc 编即可。
 #   - 本目录的 files/ 是固件实际安装的 init/config，已默认开启 --proxy-logo；
@@ -22,13 +22,16 @@ PKG_LICENSE:=GPL-2.0-or-later
 PKG_LICENSE_FILES:=LICENSE
 
 # 固定到带定制 Web UI 的 commit（tar.gz 的 sha256 已本地校验）
-PKG_SOURCE_REF:=687c125
+PKG_SOURCE_REF:=687c125c29ba1f9fb750c91399eea4cacdca764d
 PKG_SOURCE:=rtp2httpd-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/mayipashu/rtp2httpd/tar.gz/$(PKG_SOURCE_REF)?
 PKG_HASH:=f80196f4ea20a8ba17f7f881f70b68b52db9e32b4f361e6952f220a74e79976b
 
-# codeload 的 commit 归档解压后自带 <repo>-<ref>/ 顶层目录，而默认
-# PKG_BUILD_DIR 是 rtp2httpd-3.17.2，路径对不上；这里指向实际解压目录。
+# codeload 归档的顶层目录名等于「请求里的 ref 字符串」：
+#   - 传短 sha（687c125）时，缓存命中与否会分别给出 rtp2httpd-687c125 和
+#     rtp2httpd-<完整sha> 两种顶层名，tarball 的 sha256 也随之不同 → 构建随机失败
+#   - 传完整 40 位 sha 时，顶层名固定为 rtp2httpd-<完整sha>，字节级稳定
+# 所以 PKG_SOURCE_REF 必须是完整 sha，PKG_BUILD_DIR 与解压目录才对得上。
 PKG_BUILD_DIR:=$(BUILD_DIR)/rtp2httpd-$(PKG_SOURCE_REF)
 
 include $(INCLUDE_DIR)/package.mk
