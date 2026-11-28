@@ -2,11 +2,11 @@
 # rtp2httpd —— 用本人仓库（mayipashu/rtp2httpd）的源码编译
 #
 # 与 feeds/packages/net/rtp2httpd（官方 3.16.0）的区别只有「源码地址」：
-#   - 源码：https://github.com/mayipashu/rtp2httpd @ d7cc99a（v3.17.2）
+#   - 源码：https://github.com/mayipashu/rtp2httpd @ 687c125（v3.17.2 + proxy-logo 默认开）
 #     该 commit 已把定制播放器 Web UI 重新生成进 src/embedded_web_data.h，
 #     因此编译阶段不需要 node / pnpm，直接 gcc 编即可。
-#   - init / 配置 / LuCI 依旧沿用官方（UCI instance 段式），界面完全兼容：
-#     luci-app-rtp2httpd（feeds/luci）的 DEPENDS += rtp2httpd 会落到本包。
+#   - 本目录的 files/ 是固件实际安装的 init/config，已默认开启 --proxy-logo；
+#     LuCI 应用同样在本仓库 packages/luci-app-rtp2httpd/，不再走 feeds/luci。
 #
 # diy-part1.sh 会先删掉 feeds 里同名的官方包，再把本目录拷进 package/custom，
 # 避免同名 Package 被索引两次（否则实际编进去的是哪份取决于扫描顺序）。
@@ -15,17 +15,17 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=rtp2httpd
 PKG_VERSION:=3.17.2
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 
 PKG_MAINTAINER:=Stackie Jia <jsq2627@gmail.com>
 PKG_LICENSE:=GPL-2.0-or-later
 PKG_LICENSE_FILES:=LICENSE
 
 # 固定到带定制 Web UI 的 commit（tar.gz 的 sha256 已本地校验）
-PKG_SOURCE_REF:=d7cc99a
+PKG_SOURCE_REF:=687c125
 PKG_SOURCE:=rtp2httpd-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/mayipashu/rtp2httpd/tar.gz/$(PKG_SOURCE_REF)?
-PKG_HASH:=9d6e524f427813f91f4badf8d3c2b07138533c9805b1cd598d3530e0fa42daaa
+PKG_HASH:=f80196f4ea20a8ba17f7f881f70b68b52db9e32b4f361e6952f220a74e79976b
 
 # codeload 的 commit 归档解压后自带 <repo>-<ref>/ 顶层目录，而默认
 # PKG_BUILD_DIR 是 rtp2httpd-3.17.2，路径对不上；这里指向实际解压目录。
