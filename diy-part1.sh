@@ -56,6 +56,8 @@ ADD_TIMECONTROL=true    # luci-app-timecontrol（mayipashu fork，已修 ACL+配
                         #   构建期顺带修好上游 ACL 与匿名配置节问题
 ADD_RTP2HTTPD_FORK=true # rtp2httpd：用本人仓库 mayipashu/rtp2httpd 源码编译，
                         #   替换 feeds 官方 3.16.0（详见 packages/rtp2httpd/）
+                        #   同时替换 luci-app-rtp2httpd（packages/luci-app-rtp2httpd/），
+                        #   默认开启 --proxy-logo（台标走 /http/ 代理，播放页不空图标）
 ADD_KODEXPLORER=true    # luci-app-kodexplorer（可道云）：nginx + php8 在线文件管理，
                         #   源码固化在 packages/luci-app-kodexplorer/
                         #   （来自 kiddin9/op-packages，含 Kwrt kodbox.patch 修正）
@@ -673,9 +675,22 @@ if [ "$ADD_RTP2HTTPD_FORK" = "true" ]; then
     rm -rf feeds/packages/net/rtp2httpd package/feeds/packages/net/rtp2httpd 2>/dev/null
     rm -rf "$PKG_DIR/rtp2httpd"
     cp -a "$WS_DIR/packages/rtp2httpd" "$PKG_DIR/rtp2httpd"
-    echo "✅ 已替换 rtp2httpd：mayipashu/rtp2httpd @ d7cc99a（v3.17.2，官方 init/LuCI 不变）"
+    echo "✅ 已替换 rtp2httpd：mayipashu/rtp2httpd @ 687c125（v3.17.2 + proxy-logo 默认开）"
   else
     echo "::warning::未找到 $WS_DIR/packages/rtp2httpd，rtp2httpd 仍用 feeds 官方源码"
+  fi
+
+  # LuCI 应用同样用仓库内那份：高级页多了「代理频道台标」开关且默认开启。
+  # 不拷这份的话，feeds/luci 的版本不会写 proxy_logo，init 只能靠自己的默认值
+  # 兜底——界面里看不到、也关不掉。
+  if [ -f "$WS_DIR/packages/luci-app-rtp2httpd/Makefile" ]; then
+    rm -rf feeds/luci/applications/luci-app-rtp2httpd package/feeds/luci/luci-app-rtp2httpd 2>/dev/null
+    rm -rf "$PKG_DIR/luci-app-rtp2httpd"
+    cp -a "$WS_DIR/packages/luci-app-rtp2httpd" "$PKG_DIR/luci-app-rtp2httpd"
+    echo "✅ 已替换 luci-app-rtp2httpd：仓库内固化版（新增 proxy_logo 开关，默认开）"
+  else
+    echo "::warning::未找到 $WS_DIR/packages/luci-app-rtp2httpd，LuCI 仍用 feeds 官方版本"
+    echo "::warning::feeds 版没有 proxy_logo 选项，界面里无法开关，只能靠 init 默认值"
   fi
 fi
 
@@ -894,7 +909,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   [ "$ADD_OAF"       = "true" ] && REQUIRED="$REQUIRED luci-app-oaf"
   [ "$ADD_MESH"      = "true" ] && REQUIRED="$REQUIRED luci-app-mesh"
   [ "$ADD_TIMECONTROL" = "true" ] && REQUIRED="$REQUIRED luci-app-timecontrol"
-  [ "$ADD_RTP2HTTPD_FORK" = "true" ] && REQUIRED="$REQUIRED rtp2httpd"
+  [ "$ADD_RTP2HTTPD_FORK" = "true" ] && REQUIRED="$REQUIRED rtp2httpd luci-app-rtp2httpd"
   [ "$ADD_KODEXPLORER" = "true" ] && REQUIRED="$REQUIRED luci-app-kodexplorer"
   true
   if [ "$ADD_FTTR" = "true" ] && [ "$FTTR_PROFILE" = "h3c_hm2004-du" ]; then

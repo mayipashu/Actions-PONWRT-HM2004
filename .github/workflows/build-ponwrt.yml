@@ -992,7 +992,7 @@ jobs:
             echo "::error::定制预装插件在 defconfig 后未启用:$USER_MISS"
             echo "  1) 确认 configs/${PROFILE}.config 里是 =y 且行首无 #"
             echo "  2) feeds 里是否有该包（lucky/easytier 由 diy-part1.sh 从第三方仓库拉取）"
-            echo "  3) rtp2httpd 是否被 feeds 同名包覆盖（diy-part1.sh 会先删 feeds 官方版）"
+            echo "  3) rtp2httpd / luci-app-rtp2httpd 是否被 feeds 同名包覆盖（diy-part1.sh 会先删 feeds 官方版）"
             echo "  4) batman-adv / dawn 是否因内核依赖被剔除（看上面 kmod 报错）"
             echo "  5) kodexplorer 依赖 nginx-ssl/php8 是否被 feeds 提供（php8 在 lang/，nginx 在 net/）"
             exit 1
