@@ -678,13 +678,23 @@ fi
 # --- tinc：用本人仓库 fork 源码替换 feeds 官方版 ---
 # 同名 Package 在索引里出现两次时，实际编进去哪份取决于扫描顺序，
 # 所以先删掉 feeds 官方 tinc-vpn.org 版，再放自己那份（packages/tinc 随仓库提交）。
+# fork 版本不手动固定：构建时用 git ls-remote 自动解析 1.1 分支最新 commit，
+# 写进 Makefile 的 PKG_SOURCE_VERSION，保证每次都编 fork 最新代码。
 if [ "$ADD_TINC_FORK" = "true" ]; then
   WS_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
   if [ -f "$WS_DIR/packages/tinc/Makefile" ]; then
     rm -rf feeds/packages/net/tinc package/feeds/packages/net/tinc 2>/dev/null
     rm -rf "$PKG_DIR/tinc"
     cp -a "$WS_DIR/packages/tinc" "$PKG_DIR/tinc"
-    echo "✅ 已替换 tinc：mayipashu/tinc @ 1214654（fork：单文件配置 + 共享密钥 + 自动通告路由 + TCP-only）"
+
+    TINC_LATEST=$(git ls-remote https://github.com/mayipashu/tinc.git refs/heads/1.1 | awk '{print $1}')
+    if [ -n "$TINC_LATEST" ]; then
+      sed -i "s/^PKG_SOURCE_VERSION:=.*/PKG_SOURCE_VERSION:=$TINC_LATEST/" "$PKG_DIR/tinc/Makefile"
+      sed -i "s/^PKG_SOURCE_DATE:=.*/PKG_SOURCE_DATE:=$(date +%Y-%m-%d)/" "$PKG_DIR/tinc/Makefile"
+      echo "✅ 已替换 tinc：mayipashu/tinc @ ${TINC_LATEST:0:7}（fork：单文件配置 + 共享密钥 + 自动通告路由 + TCP-only）"
+    else
+      echo "::warning::无法解析 mayipashu/tinc 1.1 分支最新 commit，使用 Makefile 里固定的版本"
+    fi
   else
     echo "::warning::未找到 $WS_DIR/packages/tinc，tinc 仍用 feeds 官方源码"
   fi
