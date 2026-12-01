@@ -23,7 +23,11 @@ PKG_SOURCE_URL:=https://github.com/mayipashu/tinc.git
 PKG_SOURCE_VERSION:=121465493777ca39f1484149b7f9fbef0fd26d1b
 PKG_SOURCE_DATE:=2026-12-01
 PKG_MIRROR_HASH:=skip
-PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_REALVERSION)
+# 必须与 PKG_SOURCE_SUBDIR（默认 $(PKG_NAME)-$(PKG_VERSION) = tinc-1.1_pre18）
+# 一致：OpenWrt 解包命令是 `tar -C $(PKG_BUILD_DIR)/..`，归档顶层目录名
+# 必须正好等于 PKG_BUILD_DIR 的 basename，否则源码会解到多出来的一层
+# （tinc-1.1pre18/tinc-1.1_pre18/），meson 就在上级找不到 meson.build。
+PKG_BUILD_DIR:=$(BUILD_DIR)/$(PKG_NAME)-$(PKG_VERSION)
 
 PKG_MAINTAINER:=tinc-one contributors
 PKG_LICENSE:=GPL-2.0-or-later
