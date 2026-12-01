@@ -269,6 +269,12 @@ if [ "${ADD_NPU_OFFLOAD:-false}" = "true" ]; then
 
   if [ ! -f "$DTS" ]; then
     echo "::warning::未找到 $DTS，跳过 NPU RX-only 注入"
+  elif grep -qE "npu-mt7916-wlan|npu-mt7916" "$DTS" 2>/dev/null; then
+    # qwe-qaq/ponwrt 等新 fork 的 h3c DTS 已直接 include
+    # an7581-npu-mt7916-wlan.dtsi（官方 RX-only 叠加层），再注入会重复
+    # 声明 npu_pkt/npu_ba 节点导致 dtc 报错。
+    echo "✅ 源码已内置 MT7916 NPU WLAN 叠加层（an7581-npu-mt7916-wlan.dtsi），跳过手写注入"
+    grep -n "npu-mt7916-wlan" "$DTS" | head -2
   elif [ ! -f "$DTSI_SRC" ]; then
     echo "::warning::未找到叠加层 $DTSI_SRC，跳过 NPU RX-only 注入"
   elif grep -q "$DTSI_NAME" "$DTS"; then
@@ -319,11 +325,14 @@ if [ "${ADD_PPE_FIXES:-true}" = "true" ]; then
   KPATCH_DIR_P="target/linux/airoha/patches-${KVER_P}"
   PPE_FIX_SRC="$GITHUB_WORKSPACE/patches/airoha/ppe-fixes"
 
-  # czghzh/ponwrt 等 fork 已把 8 个 PPE/NPU 修复（含加固版 932）内置进
-  # patches-6.18。此时再注入我方旧版会覆盖 fork 的新版（932 桥接补丁差
-  # 134 行，是 RCU 安全版）。以 932 补丁是否已存在为探针：已存在即跳过。
-  if [ -f "$KPATCH_DIR_P/932-net-airoha-ppe-support-bridge-fdb-port-offload.patch" ]; then
-    echo "ℹ 源码已内置 PPE 修复补丁（932 已存在，czghzh/ponwrt 等 fork），跳过注入"
+  # 现代 fork（czghzh/ponwrt、qwe-qaq/ponwrt 等）已把 PPE/NPU 修复内置进
+  # patches-6.18，且编号与我们的旧补丁不同（例如 qwe-qaq 的 932 是
+  # "trace PPE rule removal"，不是我们的 "bridge fdb port"）。用它们独有的
+  # 标志补丁做探针：命中即说明源码已自带完整 PPE 修复，跳过注入。
+  if [ -f "$KPATCH_DIR_P/936-net-airoha-ppe-support-8021ad-and-fttr-vlan-bridge.patch" ] \
+     || [ -f "$KPATCH_DIR_P/991-net-airoha-ppe-direct-cpu-programming-for-AN7581.patch" ] \
+     || [ -f "$KPATCH_DIR_P/932-net-airoha-ppe-support-bridge-fdb-port-offload.patch" ]; then
+    echo "ℹ 源码已内置 PPE 修复补丁（检测到 936/991/932 标志补丁），跳过注入"
   elif [ -d "$KPATCH_DIR_P" ] && [ -d "$PPE_FIX_SRC" ]; then
     n=0
     for pf in "$PPE_FIX_SRC"/*.patch; do
