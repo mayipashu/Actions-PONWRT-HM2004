@@ -47,8 +47,14 @@ ADD_LUCI_APP=true       # qwe-qaq/luci-app 仓库（monorepo）
                         #   ├─ luci-app-pon-status  PON 光模块卡片（概览页「系统」下一格）
                         #   └─ luci-app-igmpproxy    IGMP Proxy 组播代理 Web 界面
 # --- 2026-11 定制预装（homeproxy / tinc / frpc / n2n / samba4 / FileBrowser）---
-#     这几个全部来自官方 feeds：config 里 =y 即可，不需要在这里 clone。
-#     下面三个不在 feeds，需要单独拉取 / 替换源码。
+#     homeproxy / frpc / n2n / samba4 / FileBrowser 来自官方 feeds：config 里 =y 即可。
+#     tinc 用本人仓库 mayipashu/tinc 源码编译（fork 版，单文件 config.toml + 共享密钥），
+#     见下方 ADD_TINC_FORK —— 替换 feeds 官方 tinc-vpn.org 版。
+#     下面几个不在 feeds，需要单独拉取 / 替换源码。
+ADD_TINC_FORK=true       # tinc：用本人仓库 mayipashu/tinc 源码编译（详见 packages/tinc/），
+                         #   替换 feeds 官方 1.1pre18（tinc-vpn.org）。fork 增加
+                         #   `tinc up --config` 单文件配置、共享密钥认证、自动通告路由、
+                         #   TCP-only 模式等功能；luci-app-tinc 界面依赖它。
 ADD_MESH=true           # luci-app-mesh（xxosdev）：802.11s 组网管理
                         #   依赖按实机验证过的 devicefit 版裁剪：wpad-openssl(full)
                         #   本身已带 mesh，不再强依赖 batman-adv / dawn / umdns
@@ -669,6 +675,21 @@ if [ "$ADD_TIMECONTROL" = "true" ]; then
   rm -rf "$TC_TMP"
 fi
 
+# --- tinc：用本人仓库 fork 源码替换 feeds 官方版 ---
+# 同名 Package 在索引里出现两次时，实际编进去哪份取决于扫描顺序，
+# 所以先删掉 feeds 官方 tinc-vpn.org 版，再放自己那份（packages/tinc 随仓库提交）。
+if [ "$ADD_TINC_FORK" = "true" ]; then
+  WS_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
+  if [ -f "$WS_DIR/packages/tinc/Makefile" ]; then
+    rm -rf feeds/packages/net/tinc package/feeds/packages/net/tinc 2>/dev/null
+    rm -rf "$PKG_DIR/tinc"
+    cp -a "$WS_DIR/packages/tinc" "$PKG_DIR/tinc"
+    echo "✅ 已替换 tinc：mayipashu/tinc @ 1214654（fork：单文件配置 + 共享密钥 + 自动通告路由 + TCP-only）"
+  else
+    echo "::warning::未找到 $WS_DIR/packages/tinc，tinc 仍用 feeds 官方源码"
+  fi
+fi
+
 # --- rtp2httpd：用本人仓库源码替换 feeds 官方版 ---
 # 同名 Package 在索引里出现两次时，实际编进去哪份取决于扫描顺序，
 # 所以先删掉 feeds 官方 3.16.0，再放自己那份（packages/rtp2httpd 随仓库提交）。
@@ -915,6 +936,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   [ "$ADD_OAF"       = "true" ] && REQUIRED="$REQUIRED luci-app-oaf"
   [ "$ADD_MESH"      = "true" ] && REQUIRED="$REQUIRED luci-app-mesh"
   [ "$ADD_TIMECONTROL" = "true" ] && REQUIRED="$REQUIRED luci-app-timecontrol"
+  [ "$ADD_TINC_FORK" = "true" ] && REQUIRED="$REQUIRED tinc"
   [ "$ADD_RTP2HTTPD_FORK" = "true" ] && REQUIRED="$REQUIRED rtp2httpd luci-app-rtp2httpd"
   [ "$ADD_KODEXPLORER" = "true" ] && REQUIRED="$REQUIRED luci-app-kodexplorer"
   true
