@@ -251,7 +251,12 @@ fi
 # 该分支是 CI 生成的完整包（根目录直接是 Makefile + htdocs/ + po/ + root/），
 # Makefile 不用 PKG_SOURCE_URL / PKG_HASH 下载 nightly tarball —— 前端 JS
 # 已随包提交，因此编译阶段不再联网取前端、也不存在 hash 失效问题。
-# 本仓库自 2026-11-28 起冻结上游、只认自己的 fork：不再从 LazuliKao 取任何东西。
+# 同步策略（2026-12-03 起）：解除冻结，改为跟随上游。mayipashu/luci-app-fttr
+# 的 package 分支**直接镜像上游 LazuliKao/luci-app-fttr 的 CI 产物**（本地
+# 无代码改动），所以这里拉 fork 就等于拉上游最新。上游发新版后需要手动
+# 同步一次（git fetch upstream package && git checkout -B package upstream/package
+# && git push -f origin package）；想跳过这一步可直接把 FTTR_PKG_REPO 环境变量
+# 指到 LazuliKao/luci-app-fttr。
 # ⚠ package 分支是 orphan + force-push 生成（每次只有 1 个 commit），
 #   必须用 --depth 1 每次重新 clone，不能复用旧目录。
 # ⚠ Makefile 里 LUCI_DEPENDS:=+luci-base +rpcd +openwrt-fttr，后端仍由
