@@ -1379,7 +1379,7 @@ jobs:
             make target/linux/prepare V=s
             # 只编 fttr 依赖的那一个内核模块，不要 make target/linux/modules
             # （那是全部 kmod，几十上百个，得不偿失）
-            make package/kernel/h3c-fmcs/compile V=s
+            make package/custom/h3c-fmcs/compile V=s
             echo "--- 编 openwrt-fttr ---"
             make package/custom/openwrt-fttr/compile V=s
             echo "--- 产物 ---"
