@@ -128,6 +128,7 @@ on:
         type: choice
         options:
           - firmware
+          - package-only
           - toolchain-only
       ignore_cache:
         description: '忽略构建缓存强制重编（跳过一次恢复，仍会存新一代）'
@@ -1367,6 +1368,19 @@ jobs:
         if: env.BUILD_SCOPE != 'toolchain-only'
         run: |
           cd "$BUILD_ROOT/openwrt"
+          # 只编 openwrt-fttr 一个包：用于快速替换 fttrd 验证，不进发布流程。
+          # 不写 status=success，后续 organize / release 步骤会自动跳过。
+          if [ "${BUILD_SCOPE}" = "package-only" ]; then
+            echo "只编 package/custom/openwrt-fttr"
+            make package/custom/openwrt-fttr/compile V=s
+            echo "--- 产物 ---"
+            mkdir -p "$GITHUB_WORKSPACE/out"
+            find bin/packages -name 'openwrt-fttr*.apk' -o -name 'openwrt-fttr*.ipk' 2>/dev/null | while read -r f; do
+              echo "  $f"; cp "$f" "$GITHUB_WORKSPACE/out/" 2>/dev/null || true
+            done
+            ls -la "$GITHUB_WORKSPACE/out" || true
+            exit 0
+          fi
           # 可用内存(MiB) / 2GiB 每 job，下限 1、上限 nproc
           JOBS=$(awk -v p="$(nproc)" '/^MemAvailable:/{m=int($2/2097152)+1} END{print m<p?m:p}' /proc/meminfo)
           JOBS=$(( JOBS < 1 ? 1 : JOBS ))
@@ -1391,6 +1405,14 @@ jobs:
           # 全量再冻一次：target 阶段会顺带编出一批 host 包（python3 等），
           # 这些戳只有编译结束才存在。source 模式下它们同样会被自举。
           bash "$GITHUB_WORKSPACE/scripts/pwrt-cache.sh" freeze "$CACHE_ROOT" || true
+
+      - name: Upload openwrt-fttr package
+        if: env.BUILD_SCOPE == 'package-only'
+        uses: actions/upload-artifact@v5
+        with:
+          name: openwrt-fttr-package
+          path: out/
+          if-no-files-found: error
 
       # =========================================================
       # 18.5 存新一代缓存
