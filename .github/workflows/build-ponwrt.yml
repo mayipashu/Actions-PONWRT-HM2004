@@ -1372,6 +1372,15 @@ jobs:
           # 不写 status=success，后续 organize / release 步骤会自动跳过。
           if [ "${BUILD_SCOPE}" = "package-only" ]; then
             echo "只编 package/custom/openwrt-fttr"
+            # openwrt-fttr 依赖 kmod-h3c-fmcs（内核模块），编它需要内核
+            # .config 与 modules_prepare；只跑 package/.../compile 会因
+            # "No rule to make target .../linux-6.18.60/.config" 失败。
+            echo "--- 内核预处理 ---"
+            make target/linux/prepare V=s
+            # 只编 fttr 依赖的那一个内核模块，不要 make target/linux/modules
+            # （那是全部 kmod，几十上百个，得不偿失）
+            make package/kernel/h3c-fmcs/compile V=s
+            echo "--- 编 openwrt-fttr ---"
             make package/custom/openwrt-fttr/compile V=s
             echo "--- 产物 ---"
             mkdir -p "$GITHUB_WORKSPACE/out"
