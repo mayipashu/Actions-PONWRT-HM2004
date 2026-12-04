@@ -976,7 +976,7 @@ jobs:
             luci-app-homeproxy sing-box ucode-mod-digest \
             lucky luci-app-lucky \
             easytier luci-app-easytier \
-            tinc frpc luci-app-frpc n2n \
+            tinc luci-app-tinc frpc luci-app-frpc n2n \
             samba4-server luci-app-samba4 \
             filebrowser luci-app-filebrowser-go luci-i18n-filebrowser-go-zh-cn \
             openssh-sftp-server sshpass \
@@ -1002,7 +1002,7 @@ jobs:
             echo "  5) kodexplorer 依赖 nginx-ssl/php8 是否被 feeds 提供（php8 在 lang/，nginx 在 net/）"
             exit 1
           fi
-          echo "✅ 定制预装插件校验通过（homeproxy/lucky/easytier/tinc/frpc/n2n/samba4/FileBrowser-go/openssh-sftp-server/syncthing/watchcat/mesh+batman-adv+dawn+umdns/timecontrol/rtp2httpd/kodexplorer/jq）"
+          echo "✅ 定制预装插件校验通过（homeproxy/lucky/easytier/tinc+luci-app-tinc/frpc/n2n/samba4/FileBrowser-go/openssh-sftp-server/syncthing/watchcat/mesh+batman-adv+dawn+umdns/timecontrol/rtp2httpd/kodexplorer/jq）"
 
           # 中文包（po 注入后才存在，缺失只警告不阻断）
           if ! grep -q "^CONFIG_PACKAGE_luci-i18n-airoha-npu-zh-cn=y" .config; then

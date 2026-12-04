@@ -1,0 +1,108 @@
+<%
+local tinc = require "luci.controller.tinc"
+local running = tinc.is_running()
+local nodes = tinc.nodes()
+local subnets = tinc.subnets()
+local s = tinc.settings()
+%>
+
+<%+header%>
+
+<h2 name="content"><%:tinc 组网%></h2>
+
+<% if errmsg then %>
+<div class="alert-message error"><%=pcdata(errmsg)%></div>
+<% end %>
+
+<div class="cbi-map">
+	<div class="cbi-section">
+		<h3><%:服务状态%></h3>
+		<div class="cbi-value">
+			<label class="cbi-value-title"><%:运行状态%></label>
+			<div class="cbi-value-field">
+				<% if running then %>
+					<span class="badge badge-success"><%:运行中%></span>
+				<% else %>
+					<span class="badge badge-important"><%:已停止%></span>
+				<% end %>
+			</div>
+		</div>
+		<div class="cbi-value">
+			<label class="cbi-value-title"><%:网络名%></label>
+			<div class="cbi-value-field"><%=pcdata(s.netname)%></div>
+		</div>
+		<div class="cbi-value">
+			<label class="cbi-value-title"><%:配置目录%></label>
+			<div class="cbi-value-field"><%=pcdata(s.confdir)%></div>
+		</div>
+	</div>
+
+	<div class="cbi-section">
+		<h3><%:控制%></h3>
+		<div class="cbi-section-node">
+			<% if running then %>
+				<form action="<%=url('admin/services/tinc/stop')%>" method="post">
+					<input type="hidden" name="token" value="<%=token%>" />
+					<button class="cbi-button cbi-button-reset" type="submit"><%:停止%></button>
+				</form>
+			<% else %>
+				<form action="<%=url('admin/services/tinc/start')%>" method="post">
+					<input type="hidden" name="token" value="<%=token%>" />
+					<button class="cbi-button cbi-button-apply" type="submit"><%:启动%></button>
+				</form>
+			<% end %>
+		</div>
+	</div>
+</div>
+
+<div class="cbi-map">
+	<div class="cbi-section">
+		<h3><%:节点列表%></h3>
+		<table class="cbi-section-table">
+			<tr class="cbi-section-table-titles">
+				<th class="cbi-section-table-cell"><%:名称%></th>
+				<th class="cbi-section-table-cell"><%:地址%></th>
+				<th class="cbi-section-table-cell"><%:端口%></th>
+				<th class="cbi-section-table-cell"><%:距离%></th>
+				<th class="cbi-section-table-cell"><%:接收%></th>
+				<th class="cbi-section-table-cell"><%:发送%></th>
+				<th class="cbi-section-table-cell"><%:状态%></th>
+			</tr>
+			<% for i, n in ipairs(nodes) do %>
+			<tr class="cbi-section-table-row cbi-rowstyle-<%=i % 2 + 1%>">
+				<td class="cbi-section-table-cell"><%=pcdata(n.name)%><% if n.myself then %> <em>(<%:本机%>)</em><% end %></td>
+				<td class="cbi-section-table-cell"><%=pcdata(n.address)%></td>
+				<td class="cbi-section-table-cell"><%=pcdata(n.port)%></td>
+				<td class="cbi-section-table-cell"><%=n.distance%></td>
+				<td class="cbi-section-table-cell"><%=pcdata(n.rx)%></td>
+				<td class="cbi-section-table-cell"><%=pcdata(n.tx)%></td>
+				<td class="cbi-section-table-cell">
+					<% if n.online then %>
+						<span class="badge badge-success"><%:在线%></span>
+					<% else %>
+						<span class="badge badge-important"><%:离线%></span>
+					<% end %>
+				</td>
+			</tr>
+			<% end %>
+		</table>
+	</div>
+
+	<div class="cbi-section">
+		<h3><%:子网列表%></h3>
+		<table class="cbi-section-table">
+			<tr class="cbi-section-table-titles">
+				<th class="cbi-section-table-cell"><%:网段%></th>
+				<th class="cbi-section-table-cell"><%:所属节点%></th>
+			</tr>
+			<% for i, n in ipairs(subnets) do %>
+			<tr class="cbi-section-table-row cbi-rowstyle-<%=i % 2 + 1%>">
+				<td class="cbi-section-table-cell"><%=pcdata(n.net)%></td>
+				<td class="cbi-section-table-cell"><%=pcdata(n.owner)%></td>
+			</tr>
+			<% end %>
+		</table>
+	</div>
+</div>
+
+<%+footer%>

@@ -55,6 +55,9 @@ ADD_TINC_FORK=true       # tinc：用本人仓库 mayipashu/tinc 源码编译（
                          #   替换 feeds 官方 1.1pre18（tinc-vpn.org）。fork 增加
                          #   `tinc up --config` 单文件配置、共享密钥认证、自动通告路由、
                          #   TCP-only 模式等功能；luci-app-tinc 界面依赖它。
+ADD_TINC_LUCI=true       # luci-app-tinc：tinc 的 LuCI 界面（仓库内固化源码，详见
+                         #   packages/luci-app-tinc/）。依赖上面 ADD_TINC_FORK 的 fork 版
+                         #   tinc；init 脚本叫 luci_tinc，避免与官方 tinc 包抢文件。
 ADD_MESH=true           # luci-app-mesh（xxosdev）：802.11s 组网管理
                         #   依赖按实机验证过的 devicefit 版裁剪：wpad-openssl(full)
                         #   本身已带 mesh，不再强依赖 batman-adv / dawn / umdns
@@ -705,6 +708,26 @@ if [ "$ADD_TINC_FORK" = "true" ]; then
   fi
 fi
 
+# --- luci-app-tinc（tinc 的 LuCI 界面，仓库内固化源码）---
+# 依赖上面的 fork 版 tinc；仓库内固化，不依赖第三方仓库。拷贝到
+# package/custom 后由 prepare-tmpinfo 扫进索引，config 里 =y 生效。
+# feeds 官方没有 luci-app-tinc（官方 tinc 无 LuCI），所以无需删 feeds 旧版。
+if [ "$ADD_TINC_LUCI" = "true" ]; then
+  if [ "$ADD_TINC_FORK" != "true" ]; then
+    echo "::warning::ADD_TINC_LUCI=true 但 ADD_TINC_FORK=false：luci-app-tinc 会依赖 feeds 官方 tinc"
+    echo "           （缺 fork 的单文件 config.toml / 共享密钥 / 自动通告路由 / TCP-only 功能）"
+  fi
+  WS_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
+  if [ -f "$WS_DIR/packages/luci-app-tinc/Makefile" ]; then
+    rm -rf "$PKG_DIR/luci-app-tinc"
+    cp -a "$WS_DIR/packages/luci-app-tinc" "$PKG_DIR/luci-app-tinc"
+    echo "✅ 已拷贝: luci-app-tinc（tinc 组网界面，init 脚本 luci_tinc 不与官方 tinc 冲突）"
+  else
+    echo "::error::未找到 $WS_DIR/packages/luci-app-tinc，config 里的 =y 会被 defconfig 剔除"
+    exit 1
+  fi
+fi
+
 # --- rtp2httpd：用本人仓库源码替换 feeds 官方版 ---
 # 同名 Package 在索引里出现两次时，实际编进去哪份取决于扫描顺序，
 # 所以先删掉 feeds 官方 3.16.0，再放自己那份（packages/rtp2httpd 随仓库提交）。
@@ -952,6 +975,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   [ "$ADD_MESH"      = "true" ] && REQUIRED="$REQUIRED luci-app-mesh"
   [ "$ADD_TIMECONTROL" = "true" ] && REQUIRED="$REQUIRED luci-app-timecontrol"
   [ "$ADD_TINC_FORK" = "true" ] && REQUIRED="$REQUIRED tinc"
+  [ "$ADD_TINC_LUCI" = "true" ] && REQUIRED="$REQUIRED luci-app-tinc"
   [ "$ADD_RTP2HTTPD_FORK" = "true" ] && REQUIRED="$REQUIRED rtp2httpd luci-app-rtp2httpd"
   [ "$ADD_KODEXPLORER" = "true" ] && REQUIRED="$REQUIRED luci-app-kodexplorer"
   true

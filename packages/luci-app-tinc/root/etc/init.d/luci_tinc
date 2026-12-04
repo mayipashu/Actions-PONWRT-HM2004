@@ -1,0 +1,168 @@
+#!/bin/sh /etc/rc.common
+# LuCI tinc instance init script — generates config.toml from UCI and starts tincd
+#
+# Named luci_tinc rather than tinc on purpose: the standard "tinc" package
+# already owns /etc/init.d/tinc and /etc/config/tinc, and apk/opkg refuse to
+# install a second package that ships the same path.
+
+START=80
+STOP=20
+
+USE_PROCD=1
+
+TINC_BIN=/usr/sbin/tinc
+TINCD_BIN=/usr/sbin/tincd
+
+read_uci() {
+	NETNAME=$(uci -q get luci_tinc.main.netname || echo "vpn")
+	CONFDIR=$(uci -q get luci_tinc.main.confdir || echo "/etc/tinc/$NETNAME")
+	CONFIG_FILE=$(uci -q get luci_tinc.main.config_file || echo "/etc/tinc/config.toml")
+}
+
+# 从 UCI 生成单文件 config.toml
+generate_config() {
+	local conf="$CONFIG_FILE"
+	local dir
+	dir=$(dirname "$conf")
+	[ -d "$dir" ] || mkdir -p "$dir"
+
+	{
+		echo "# 由 LuCI 界面生成（tinc 组网）"
+		echo ""
+		echo "[node]"
+		uci -q get luci_tinc.main.name | grep -q . && echo "Name = $(uci -q get luci_tinc.main.name)"
+		uci -q get luci_tinc.main.address | grep -q . && echo "Address = $(uci -q get luci_tinc.main.address)"
+		for s in $(uci -q get luci_tinc.main.subnets); do
+			[ -n "$s" ] && echo "Subnet = $s"
+		done
+		uci -q get luci_tinc.main.mtu | grep -q . && echo "MTU = $(uci -q get luci_tinc.main.mtu)"
+
+		echo ""
+		echo "[network]"
+		echo "Mode = $(uci -q get luci_tinc.main.mode || echo router)"
+		echo "Port = $(uci -q get luci_tinc.main.port || echo 65535)"
+		uci -q get luci_tinc.main.secret | grep -q . && echo "Secret = $(uci -q get luci_tinc.main.secret)"
+		# TCPOnly 默认开启：只有明确设为 0 才关闭（网页保存偶尔会清空该选项，
+		# 多 NAT 环境下 UDP 数据面不稳定，默认走 TCP 更稳）
+		if [ "$(uci -q get luci_tinc.main.tcponly)" != "0" ]; then
+			echo "TCPOnly = yes"
+		fi
+
+		if [ "$(uci -q get luci_tinc.main.advertise_routes)" = "1" ]; then
+			echo "AdvertiseRoutes = yes"
+			uci -q get luci_tinc.main.advertise_interface | grep -q . && echo "AdvertiseInterface = $(uci -q get luci_tinc.main.advertise_interface)"
+			uci -q get luci_tinc.main.advertise_interval | grep -q . && echo "AdvertiseInterval = $(uci -q get luci_tinc.main.advertise_interval)"
+		fi
+
+		for p in $(uci -q get luci_tinc.main.peers); do
+			[ -n "$p" ] || continue
+			local pname paddr
+			pname=${p%%:*}
+			paddr=${p#*:}
+			if [ -n "$pname" ] && [ -n "$paddr" ] && [ "$pname" != "$p" ]; then
+				echo ""
+				echo "[peer]"
+				echo "Name = $pname"
+				echo "Address = $paddr"
+			fi
+		done
+
+		local has_disc=0
+		for u in $(uci -q get luci_tinc.main.discovery_urls); do
+			[ -n "$u" ] || continue
+			if [ "$has_disc" = "0" ]; then
+				echo ""
+				echo "[discovery]"
+				has_disc=1
+			fi
+			echo "URL = $u"
+		done
+
+		# 高级：网卡名/类型/MAC/桥接
+		if uci -q get luci_tinc.main.iface | grep -q .; then
+			echo ""
+			echo "[interface]"
+			echo "Name = $(uci -q get luci_tinc.main.iface)"
+			uci -q get luci_tinc.main.type | grep -q . && echo "Type = $(uci -q get luci_tinc.main.type)"
+			uci -q get luci_tinc.main.mac | grep -q . && echo "MAC = $(uci -q get luci_tinc.main.mac)"
+			if [ "$(uci -q get luci_tinc.main.bridge_enabled)" = "1" ] \
+			   && uci -q get luci_tinc.main.bridge | grep -q .; then
+				echo "Bridge = $(uci -q get luci_tinc.main.bridge)"
+			fi
+		fi
+
+		echo ""
+	} > "$conf"
+}
+
+# 安装手动静态路由（网段:下一跳），需在 VPN 接口 up 后执行
+install_routes() {
+	local iface
+	iface=$(uci -q get luci_tinc.main.iface || echo "tinc")
+
+	for r in $(uci -q get luci_tinc.main.routes); do
+		[ -n "$r" ] || continue
+		local cidr gw
+		cidr=${r%%:*}
+		gw=${r#*:}
+		if [ -n "$cidr" ] && [ -n "$gw" ] && [ "$cidr" != "$r" ]; then
+			ip route add "$cidr" via "$gw" dev "$iface" 2>/dev/null
+		fi
+	done
+}
+
+start_service() {
+	read_uci
+
+	[ -x "$TINCD_BIN" ] || {
+		logger -t tinc "tincd not found at $TINCD_BIN"
+		return 1
+	}
+
+	# 生成单文件配置（config.toml）
+	generate_config
+
+	# 每次都物化：profile_write_peers 会保留已学到的密钥，只刷新
+	# Address/Subnet，所以地址改动生效且不破坏数据面。
+	if [ -x "$TINC_BIN" ] && "$TINC_BIN" up --help >/dev/null 2>&1; then
+		"$TINC_BIN" -c "$CONFDIR" -n "$NETNAME" up --config "$CONFIG_FILE" --no-start \
+			>/dev/null 2>&1
+	fi
+
+	# 官方 tinc 包的实例如已启用，会和本实例争夺同一个 tincd，这里只给出提示
+	if [ -f /etc/config/tinc ] && grep -q "option enabled 1" /etc/config/tinc 2>/dev/null; then
+		logger -t tinc "warning: /etc/config/tinc also has an enabled instance; disable it to avoid two tincd processes"
+	fi
+
+	[ -d "$CONFDIR" ] || {
+		logger -t tinc "config directory $CONFDIR does not exist"
+		return 1
+	}
+
+	procd_open_instance tinc
+	procd_set_param command "$TINCD_BIN" -c "$CONFDIR" -D -d 1
+	procd_set_param respawn
+	procd_set_param file "$CONFDIR/tinc.conf"
+	procd_close_instance
+
+	# 后台延时等待 VPN 接口 up 后安装静态路由
+	( sleep 3; install_routes ) &
+}
+
+stop_service() {
+	read_uci
+
+	if [ -x "$TINC_BIN" ]; then
+		"$TINC_BIN" -c "$CONFDIR" -n "$NETNAME" down >/dev/null 2>&1
+	fi
+
+	# 兜底：确保 tincd 真正退出（rc.common 随后会调 procd_kill 停实例，
+	# 这里只是先把它杀掉，避免 respawn 竞态）
+	pidof "$TINCD_BIN" >/dev/null 2>&1 && killall "$TINCD_BIN" 2>/dev/null
+	sleep 1
+	pidof "$TINCD_BIN" >/dev/null 2>&1 && killall -9 "$TINCD_BIN" 2>/dev/null
+}
+
+service_triggers() {
+	procd_add_reload_trigger "luci_tinc"
+}
