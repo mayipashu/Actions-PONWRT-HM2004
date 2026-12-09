@@ -46,6 +46,10 @@ ADD_LUCI_APP=true       # qwe-qaq/luci-app 仓库（monorepo）
                         #   ├─ luci-app-natmode     NAT 类型三选一（网络 → NAT 类型）
                         #   ├─ luci-app-pon-status  PON 光模块卡片（概览页「系统」下一格）
                         #   └─ luci-app-igmpproxy    IGMP Proxy 组播代理 Web 界面
+ADD_XXEASYMESH=true    # XxEasyMesh：预编译 aarch64 守护进程 + LuCI 界面
+                        #   源是本仓库 packages/xxeasymesh 与 packages/luci-app-xxeasymesh
+                        #   （上游只发 tar.gz，无源码仓，故不走 git clone）
+                        #   ⚠ 二进制约 7.4 MiB，rootfs 会实打实变大
 # --- 2026-11 定制预装（homeproxy / tinc / frpc / n2n / samba4 / FileBrowser）---
 #     homeproxy / frpc / n2n / samba4 / FileBrowser 来自官方 feeds：config 里 =y 即可。
 #     tinc 用本人仓库 mayipashu/tinc 源码编译（fork 版，单文件 config.toml + 共享密钥），
@@ -124,7 +128,7 @@ if [ "$ADD_LUCI_APP" = "true" ]; then
     echo "::error::qwe3017/luci-app 拉取失败，natmode / pon-status / igmpproxy 会被 defconfig 剔除"
     exit 1
   fi
-  for p in luci-app-natmode luci-app-pon-status luci-app-igmpproxy; do
+  for p in luci-app-natmode luci-app-pon-status luci-app-igmpproxy luci-app-fttr-bootsel; do
     if [ ! -f "$LUCI_APP_TMP/$p/Makefile" ]; then
       echo "::error::$LUCI_APP_TMP/$p/Makefile 不存在，包无法被索引"
       exit 1
@@ -776,6 +780,31 @@ if [ "$ADD_KODEXPLORER" = "true" ]; then
     exit 1
   fi
 fi
+
+# =========================================================
+# XxEasyMesh —— 预编译守护进程 + LuCI 界面（仓库内固化，不走 git clone）
+# 目录名即包名（luci.mk 用 $(notdir $(CURDIR))），不能改名。
+# 对应 configs/*.config 里的 CONFIG_PACKAGE_xxeasymesh / luci-app-xxeasymesh =y。
+# =========================================================
+if [ "$ADD_XXEASYMESH" = "true" ]; then
+  WS_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
+  for p in xxeasymesh luci-app-xxeasymesh; do
+    SRC="$WS_DIR/packages/$p"
+    if [ ! -f "$SRC/Makefile" ]; then
+      echo "::error::$SRC/Makefile 不存在（仓库里没带 packages/$p？）"
+      exit 1
+    fi
+    rm -rf "$PKG_DIR/$p"
+    cp -a "$SRC" "$PKG_DIR/$p"
+    echo "✅ 已拷贝: $p  (版本 $(grep -m1 '^PKG_VERSION' "$PKG_DIR/$p/Makefile" 2>/dev/null | sed 's/PKG_VERSION:=//'))"
+  done
+  # 预编译二进制是本包唯一的实体产物，缺了就是空壳包 —— 早点报错，别等镜像组装
+  if [ ! -f "$PKG_DIR/xxeasymesh/src/xxeasymeshd" ]; then
+    echo "::error::packages/xxeasymesh/src/xxeasymeshd 缺失，XxEasyMesh 装不进固件"
+    exit 1
+  fi
+  echo "   xxeasymeshd: $(du -h "$PKG_DIR/xxeasymesh/src/xxeasymeshd" | cut -f1)"
+fi
 # ---------------------------------------------------------
 # 校验：默认开启的三个插件必须拉到，否则 defconfig 会静默剔除，
 #       编出来的固件缺少状态页还不易察觉
@@ -785,7 +814,7 @@ if [ "$ADD_AIROHA_NPU" = "true" ] && [ ! -d "$PKG_DIR/luci-app-airoha-npu" ]; th
   exit 1
 fi
 # natmode / pon-status / igmpproxy 来自 qwe3017/luci-app（config 里也是 =y）
-for p in luci-app-natmode luci-app-pon-status luci-app-igmpproxy; do
+for p in luci-app-natmode luci-app-pon-status luci-app-igmpproxy luci-app-fttr-bootsel; do
   if [ "$ADD_LUCI_APP" = "true" ] && [ ! -d "$PKG_DIR/$p" ]; then
     echo "::error::$p 未拉到，config 里的 =y 会被 defconfig 剔除"
     exit 1
@@ -952,7 +981,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   REQUIRED=""
   [ "$ADD_AIROHA_NPU" = "true" ] && REQUIRED="$REQUIRED luci-app-airoha-npu"
   if [ "$ADD_LUCI_APP" = "true" ]; then
-    REQUIRED="$REQUIRED luci-app-natmode luci-app-pon-status luci-app-igmpproxy"
+    REQUIRED="$REQUIRED luci-app-natmode luci-app-pon-status luci-app-igmpproxy luci-app-fttr-bootsel"
   fi
 
   # 与 configs/an7581.config / an7583.config 里 =y 的包一一对应。
@@ -978,6 +1007,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   [ "$ADD_TINC_LUCI" = "true" ] && REQUIRED="$REQUIRED luci-app-tinc"
   [ "$ADD_RTP2HTTPD_FORK" = "true" ] && REQUIRED="$REQUIRED rtp2httpd luci-app-rtp2httpd"
   [ "$ADD_KODEXPLORER" = "true" ] && REQUIRED="$REQUIRED luci-app-kodexplorer"
+  [ "$ADD_XXEASYMESH" = "true" ] && REQUIRED="$REQUIRED xxeasymesh luci-app-xxeasymesh"
   true
   if [ "$ADD_FTTR" = "true" ] && [ "$FTTR_PROFILE" = "h3c_hm2004-du" ]; then
     # KernelPackage 生成的包名带 kmod- 前缀，索引里写的是 kmod-h3c-fmcs
