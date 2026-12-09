@@ -162,9 +162,10 @@ on:
       private_repo:
         description: '拉取私有仓库（FTTR 三件套来源，需凭证）'
         required: false
-        default: 'LazuliKao/openwrt-fttr'
+        default: 'mayipashu/openwrt-fttr'
         type: choice
         options:
+          - mayipashu/openwrt-fttr
           - LazuliKao/openwrt-fttr
           - none
       private_repo_branch:
