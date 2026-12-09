@@ -62,9 +62,6 @@ ADD_TINC_FORK=true       # tinc：用本人仓库 mayipashu/tinc 源码编译（
 ADD_TINC_LUCI=true       # luci-app-tinc：tinc 的 LuCI 界面（仓库内固化源码，详见
                          #   packages/luci-app-tinc/）。依赖上面 ADD_TINC_FORK 的 fork 版
                          #   tinc；init 脚本叫 luci_tinc，避免与官方 tinc 包抢文件。
-ADD_MESH=true           # luci-app-mesh（xxosdev）：802.11s 组网管理
-                        #   依赖按实机验证过的 devicefit 版裁剪：wpad-openssl(full)
-                        #   本身已带 mesh，不再强依赖 batman-adv / dawn / umdns
 ADD_TIMECONTROL=true    # luci-app-timecontrol（mayipashu fork，已修 ACL+配置节）：上网时间控制
                         #   构建期顺带修好上游 ACL 与匿名配置节问题
 ADD_RTP2HTTPD_FORK=true # rtp2httpd：用本人仓库 mayipashu/rtp2httpd 源码编译，
@@ -539,6 +536,10 @@ LUCKY_PREP
   replace_build_prepare "$PKG_DIR/lucky/Makefile" /tmp/lucky.prepare
   # 二进制已加壳（LCK!），strip 会破坏它，必须关掉
   grep -q '^RSTRIP' "$PKG_DIR/lucky/Makefile" || echo 'RSTRIP:=:' >> "$PKG_DIR/lucky/Makefile"
+  if ! grep -q '^PKG_VERSION:=3\.0\.0' "$PKG_DIR/lucky/Makefile"; then
+    echo "::error::lucky 版本没能钉到 3.0.0，检查 $PKG_DIR/lucky/Makefile"
+    exit 1
+  fi
   echo "✅ lucky 改用预置二进制（3.0.0 arm64，跳过 Release 下载）"
 fi
 
@@ -549,12 +550,26 @@ if [ "$ADD_EASYTIER" = "true" ] && [ "$IS_AARCH64" = "true" ] \
   cp -f "$PREBUILT_DIR/easytier-cli.arm64"  "$PKG_DIR/easytier/files/easytier-cli"
   cp -f "$PREBUILT_DIR/easytier-web.arm64"  "$PKG_DIR/easytier/files/easytier-web-embed"
   chmod 0644 "$PKG_DIR/easytier/files/"*
-  # 版本必须与二进制一致（--version 输出 2.6.3-12a7b5a5）。
-  # 上游用 $(or $(EASYTIER_VERSION),2.7.0)；我们不 clone 根目录的
-  # version.mk，所以 EASYTIER_VERSION 为空 —— 直接把兜底值改掉。
-  sed -i 's/,2\.7\.0)/,2.6.3)/' "$PKG_DIR/easytier/Makefile" 2>/dev/null || true
-  [ -f "$PKG_DIR/luci-app-easytier/Makefile" ] && \
-    sed -i 's/,2\.7\.0)/,2.6.3)/' "$PKG_DIR/luci-app-easytier/Makefile" 2>/dev/null || true
+  # 版本必须与预置二进制一致（--version 输出 2.6.3-12a7b5a5）。
+  # 上游用 $(or $(EASYTIER_VERSION),<兜底版本>)；我们不 clone 根目录的
+  # version.mk，所以 EASYTIER_VERSION 为空 —— 把兜底值改成 2.6.3。
+  # ⚠ 不能只匹配某个字面量：上游随时会改兜底版本，改完这行就静默失效，
+  #   固件里会变成「二进制 2.6.3 但包元数据写着新版本」。用正则吃掉任意值。
+  ET_WANT=2.6.3
+  for mk in "$PKG_DIR/easytier/Makefile" "$PKG_DIR/luci-app-easytier/Makefile"; do
+    [ -f "$mk" ] || continue
+    sed -i -E "s/\\\$\(or \\\$\\(EASYTIER_VERSION\),v?[0-9][^)]*\)/\$(or \$(EASYTIER_VERSION),${ET_WANT})/g" "$mk"
+    # 有 PKG_VERSION:= 的直接钉死
+    sed -i -E "s/^PKG_VERSION:=.*/PKG_VERSION:=${ET_WANT}/" "$mk"
+  done
+  # 有 EASYTIER_VERSION 变量本身的也钉死（部分版本用普通变量而非 $(or ...)）
+  sed -i -E "s/^(EASYTIER_VERSION:=).*/\\1${ET_WANT}/" "$PKG_DIR/easytier/Makefile" 2>/dev/null || true
+  echo "   easytier 版本已钉死: ${ET_WANT}"
+  if ! grep -rqE "(or \\\$\(EASYTIER_VERSION\),${ET_WANT}\)|PKG_VERSION:=${ET_WANT}|EASYTIER_VERSION:=${ET_WANT})" \
+       "$PKG_DIR/easytier/Makefile" "$PKG_DIR/luci-app-easytier/Makefile" 2>/dev/null; then
+    echo "::error::easytier 版本没能钉到 ${ET_WANT} —— 上游 Makefile 结构变了，请检查 $PKG_DIR/easytier/Makefile"
+    exit 1
+  fi
   cat > /tmp/easytier.prepare <<'ET_PREP'
 	mkdir -p $(PKG_BUILD_DIR)
 	$(CP) $(CURDIR)/files/easytier-core $(PKG_BUILD_DIR)/easytier-core
@@ -601,64 +616,6 @@ if [ "$ADD_OAF" = "true" ]; then
   rm -rf "$PKG_DIR/OpenAppFilter"
 fi
 
-# --- mesh（xxosdev/luci-app-mesh）---
-# 802.11s 组网管理。仓库根目录就是完整 LuCI 包（Makefile + htdocs + root），
-# 整包拷进 package/custom/luci-app-mesh 即可。
-#
-# ⚠ 2026-11-12：上游 https://github.com/xxosdev/luci-app-mesh 已 404
-#   （仓库被删/转私有），Run #7 因 clone 失败整轮挂掉。已把实机验证过的
-#   luci-app-mesh 1.0.0-r58 固化为仓库内源码包 packages/luci-app-mesh/
-#   （root/ 来自 devicefit ipk 的 data.tar.gz，Makefile 依赖为完整组网版），
-#   与 rtp2httpd 同款「仓库内源码」策略。这里优先用仓库内源码，不再 clone。
-#
-# ⚠ 上游 LUCI_DEPENDS 带 +wpad-mesh-openssl +kmod-batman-adv +batctl
-#   +luci-proto-batman-adv +dawn +umdns。
-#
-#   2026-11 修正：此前把 batman-adv / dawn / umdns 当"可选增强"裁掉了，
-#   实机反馈**组网能力不满足**：
-#     · 缺 kmod-batman-adv + batctl → 没有多跳路由，节点只能一跳直连；
-#     · 缺 dawn → 没有 802.11k/v 漫游引导，客户端粘在原 AP 不切换；
-#     · 缺 umdns → DAWN 无法跨 AP 交换邻居/负载信息，等于 dawn 装了个空壳。
-#   现恢复为强依赖（与上游一致，仅 wpad-mesh-openssl 除外，见下）。
-#
-#   唯一保留的裁剪：wpad-mesh-openssl。
-#     wpad-openssl 是 full 变体，hostapd 编 full 时本就 CONFIG_MESH=y，
-#     再拉 wpad-mesh-openssl 会与已有 wpad-openssl 争同一组文件。
-#     → LUCI_DEPENDS 里保留 +wpad-openssl，不加 +wpad-mesh-openssl。
-if [ "$ADD_MESH" = "true" ]; then
-  WS_DIR="${GITHUB_WORKSPACE:-$(pwd)}"
-  if [ -f "$WS_DIR/packages/luci-app-mesh/Makefile" ]; then
-    rm -rf "$PKG_DIR/luci-app-mesh"
-    cp -a "$WS_DIR/packages/luci-app-mesh" "$PKG_DIR/luci-app-mesh"
-    echo "✅ 已拷贝: luci-app-mesh（仓库内固化源码 1.0.0-r58，依赖=完整组网版）"
-    grep -m1 '^LUCI_DEPENDS' -A2 "$PKG_DIR/luci-app-mesh/Makefile" || true
-  else
-    # 兜底：仓库内没有时退回 clone 上游（仅历史分支会走到这里）
-    MESH_TMP="$(mktemp -d)/mesh"
-    if clone https://github.com/xxosdev/luci-app-mesh "$MESH_TMP" main \
-       && [ -f "$MESH_TMP/Makefile" ]; then
-      rm -rf "$PKG_DIR/luci-app-mesh"
-      cp -a "$MESH_TMP" "$PKG_DIR/luci-app-mesh"
-      rm -rf "$PKG_DIR/luci-app-mesh/.git"
-      awk '
-        /^LUCI_DEPENDS:=/ {
-          print "LUCI_DEPENDS:=+uclient-fetch +rpcd +curl +jsonfilter +iwinfo +iw +wpad-openssl \\"
-          print "\t+kmod-batman-adv +batctl +luci-proto-batman-adv \\"
-          print "\t+dawn +umdns"
-          skip=1; next
-        }
-        skip && /^[[:space:]]+\+/ { next }
-        { skip=0; print }
-      ' "$PKG_DIR/luci-app-mesh/Makefile" > "$PKG_DIR/luci-app-mesh/Makefile.tmp" && \
-        mv "$PKG_DIR/luci-app-mesh/Makefile.tmp" "$PKG_DIR/luci-app-mesh/Makefile"
-      echo "✅ 已拷贝: luci-app-mesh（clone 上游 + 依赖恢复完整版）"
-    else
-      echo "::error::luci-app-mesh 拉取失败，mesh 会被 defconfig 剔除"
-      exit 1
-    fi
-    rm -rf "$MESH_TMP"
-  fi
-fi
 
 # --- timecontrol（mayipashu/luci-app-timecontrol）---
 # 包在仓库的 luci-app-timecontrol/ 子目录；前端通过 cgi-io/ubus exec 调脚本。
@@ -1001,7 +958,6 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   [ "$ADD_WATCHDOG"  = "true" ] && REQUIRED="$REQUIRED luci-app-watchdog"
   [ "$ADD_TASKPLAN"  = "true" ] && REQUIRED="$REQUIRED luci-app-taskplan"
   [ "$ADD_OAF"       = "true" ] && REQUIRED="$REQUIRED luci-app-oaf"
-  [ "$ADD_MESH"      = "true" ] && REQUIRED="$REQUIRED luci-app-mesh"
   [ "$ADD_TIMECONTROL" = "true" ] && REQUIRED="$REQUIRED luci-app-timecontrol"
   [ "$ADD_TINC_FORK" = "true" ] && REQUIRED="$REQUIRED tinc"
   [ "$ADD_TINC_LUCI" = "true" ] && REQUIRED="$REQUIRED luci-app-tinc"
