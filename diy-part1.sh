@@ -45,8 +45,7 @@ ADD_OAF=true           # luci-app-oaf（应用过滤，含内核模块，高风�
 ADD_LUCI_APP=true       # qwe-qaq/luci-app 仓库（monorepo）
                         #   ├─ luci-app-natmode     NAT 类型三选一（网络 → NAT 类型）
                         #   ├─ luci-app-pon-status  PON 光模块卡片（概览页「系统」下一格）
-                        #   └─ luci-app-igmpproxy    IGMP Proxy 组播代理 Web 界面
-ADD_XXEASYMESH=true    # XxEasyMesh：预编译 aarch64 守护进程 + LuCI 界面
+                        ADD_XXEASYMESH=true    # XxEasyMesh：预编译 aarch64 守护进程 + LuCI 界面
                         #   源是本仓库 packages/xxeasymesh 与 packages/luci-app-xxeasymesh
                         #   （上游只发 tar.gz，无源码仓，故不走 git clone）
                         #   ⚠ 二进制约 7.4 MiB，rootfs 会实打实变大
@@ -116,16 +115,15 @@ clone() {  # clone <url> <dir> [branch]
 #   luci-app/
 #   ├── luci-app-natmode/
 #   ├── luci-app-pon-status/
-#   └── luci-app-igmpproxy/
 # =========================================================
 if [ "$ADD_LUCI_APP" = "true" ]; then
   LUCI_APP_URL="https://github.com/qwe-qaq/luci-app"
   LUCI_APP_TMP="$(mktemp -d)/luci-app"
   if ! clone "$LUCI_APP_URL" "$LUCI_APP_TMP" main; then
-    echo "::error::qwe3017/luci-app 拉取失败，natmode / pon-status / igmpproxy 会被 defconfig 剔除"
+    echo "::error::qwe3017/luci-app 拉取失败，natmode / pon-status 会被 defconfig 剔除"
     exit 1
   fi
-  for p in luci-app-natmode luci-app-pon-status luci-app-igmpproxy luci-app-fttr-bootsel; do
+  for p in luci-app-natmode luci-app-pon-status luci-app-fttr-bootsel; do
     if [ ! -f "$LUCI_APP_TMP/$p/Makefile" ]; then
       echo "::error::$LUCI_APP_TMP/$p/Makefile 不存在，包无法被索引"
       exit 1
@@ -770,8 +768,8 @@ if [ "$ADD_AIROHA_NPU" = "true" ] && [ ! -d "$PKG_DIR/luci-app-airoha-npu" ]; th
   echo "::error::luci-app-airoha-npu 未拉到，config 里的 =y 会被 defconfig 剔除"
   exit 1
 fi
-# natmode / pon-status / igmpproxy 来自 qwe3017/luci-app（config 里也是 =y）
-for p in luci-app-natmode luci-app-pon-status luci-app-igmpproxy luci-app-fttr-bootsel; do
+# natmode / pon-status 来自 qwe3017/luci-app（config 里也是 =y）
+for p in luci-app-natmode luci-app-pon-status luci-app-fttr-bootsel; do
   if [ "$ADD_LUCI_APP" = "true" ] && [ ! -d "$PKG_DIR/$p" ]; then
     echo "::error::$p 未拉到，config 里的 =y 会被 defconfig 剔除"
     exit 1
@@ -938,7 +936,7 @@ if [ -n "$(ls -A "$PKG_DIR" 2>/dev/null)" ]; then
   REQUIRED=""
   [ "$ADD_AIROHA_NPU" = "true" ] && REQUIRED="$REQUIRED luci-app-airoha-npu"
   if [ "$ADD_LUCI_APP" = "true" ]; then
-    REQUIRED="$REQUIRED luci-app-natmode luci-app-pon-status luci-app-igmpproxy luci-app-fttr-bootsel"
+    REQUIRED="$REQUIRED luci-app-natmode luci-app-pon-status luci-app-fttr-bootsel"
   fi
 
   # 与 configs/an7581.config / an7583.config 里 =y 的包一一对应。
